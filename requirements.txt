@@ -1,0 +1,84 @@
+import time
+from flask import Flask, jsonify, request
+from .database.database import get_problem, get_all_problem_ids, init_db, add_problem
+from .problems.knapsack.knapsack_model import KnapsackProblem, KnapsackItem
+from .problems.knapsack.knapsack_loader import load_from_db
+from .algorithms.greedy import greedy_knapsack
+from .algorithms.dynamic_programming import dp_knapsack
+from .algorithms.backtracking import backtracking_knapsack
+from .algorithms.branch_and_bound import branch_and_bound_knapsack
+
+app = Flask(__name__)
+
+# Map algorithm names to their functions
+ALGORITHMS = {
+    'greedy': greedy_knapsack,
+    'dp': dp_knapsack,
+    'backtracking': backtracking_knapsack,
+    'branch_and_bound': branch_and_bound_knapsack
+}
+
+# Simple helper function to run an algorithm and time it
+def run_algorithm(algorithm_func, problem_data):
+    problem = load_from_db(problem_data)
+    start_time = time.time()
+    solution, value = algorithm_func(problem)
+    runtime = time.time() - start_time
+    return solution, value, runtime
+
+@app.route('/api/problems', methods=['GET'])
+def list_problems():
+    """Returns a list of all available problem IDs."""
+    problem_ids = get_all_problem_ids()
+    return jsonify(problem_ids)
+
+@app.route('/api/run_algorithm', methods=['POST'])
+def run_algorithm_api():
+    """Runs a specified algorithm on a specified problem."""
+    data = request.get_json()
+    problem_id = data.get('problemId')
+    algorithm_name = data.get('algorithm')
+    
+    if not problem_id or not algorithm_name:
+        return jsonify({"error": "Missing problem ID or algorithm name"}), 400
+    
+    if algorithm_name not in ALGORITHMS:
+        return jsonify({"error": "Invalid algorithm name"}), 400
+        
+    problem_data = get_problem(problem_id)
+    if not problem_data:
+        return jsonify({"error": "Problem not found"}), 404
+        
+    solution, value, runtime = run_algorithm(ALGORITHMS[algorithm_name], problem_data)
+    
+    return jsonify({
+        "solution": solution,
+        "totalValue": value,
+        "runtime": f"{runtime:.6f}"
+    })
+
+# Run this to initialize the database and add a sample problem
+# You can comment this out after the first run
+def setup_initial_data():
+    init_db()
+    
+    # Add a sample knapsack problem
+    items = [
+        {'value': 10, 'weight': 20},
+        {'value': 30, 'weight': 50},
+        {'value': 25, 'weight': 30},
+        {'value': 50, 'weight': 70},
+        {'value': 45, 'weight': 40},
+        {'value': 35, 'weight': 60},
+        {'value': 5, 'weight': 15},
+        {'value': 60, 'weight': 25},
+        {'value': 20, 'weight': 55},
+        {'value': 70, 'weight': 65},
+        {'value': 15, 'weight': 10},
+        {'value': 40, 'weight': 30}
+    ]
+    add_problem(150, items)
+
+if __name__ == '__main__':
+    setup_initial_data()
+    app.run(debug=True)
